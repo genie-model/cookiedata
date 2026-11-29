@@ -176,7 +176,7 @@ for o=1:par_vmax(3)
             % write parameters -- loop through all parameters
             for p=1:par_pmax
                 % add comment line
-                loc_str = ['# parameter = ' num2str(p) ', value = ' num2str(loc_vn(s(p).id))];
+                loc_str = ['# parameter (axis) = ' num2str(p) ', ensemble number = ' num2str(loc_vn(s(p).id))];
                 fprintf(fid, '%s\n', loc_str);
                 % add parameter line
                 % check for first character being a digit
