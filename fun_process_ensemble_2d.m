@@ -360,9 +360,7 @@ for n=1:n_par
     struct_plot.filename = [str_name '.' data(n).dataname '.' num2str(data(n).datacol)];
     % PRESCRIBED SCALE
     struct_plot.unitslabel = data(n).dataunit;
-    plot_2dgridded2(data(n).array,data(n).minmax,'',struct_plot);
-%     % AUTOSCALE
-%     plot_2dgridded2(data(n).array,[],'',struct_plot);
+    plot_grid_2d(data(n).array,data(n).minmax,'',struct_plot);
     % save data
     % NOTE: y-axis is opposite to as displayed in the plot 
     %      (counting rows down)
