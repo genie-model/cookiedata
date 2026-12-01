@@ -1,4 +1,4 @@
-function [] = fun_process_ensemble(DUM_S)
+function [] = fun_process_ensemble(s_in)
 %
 %   ***********************************************************************
 %   *** fun_process_ensemble **********************************************
@@ -123,7 +123,11 @@ function [] = fun_process_ensemble(DUM_S)
 %   *** HISTORY ***********************************************************
 %   ***********************************************************************
 %
-%   26/01/18: adapted from fun_process_ensemble_2d to 3d
+%   26/01/18: CREATED -- DERIVED FROM from fun_process_ensemble_2d
+%             and extended to 3D
+%             *** VERSION 1.00 ********************************************
+%   26/11/01: added time-series plotting
+%             *** VERSION 1.01 ********************************************
 %
 %   ***********************************************************************
 
@@ -133,16 +137,40 @@ function [] = fun_process_ensemble(DUM_S)
 %
 % *** initialize ******************************************************** %
 %
-% copy passed paramater structure
-sin = DUM_S;
+% set version!
+par_ver = 1.00;
+% set function name
+str_function = mfilename;
+str_function(find(str_function(:)=='_')) = '-';
 % get directory listing of ensemble member folders
-struct_dir = dir([sin.str_expdir '/' sin.str_ensname '*']);
+struct_dir = dir([s_in.str_expdir '/' s_in.str_ensname '*']);
 % set date
 str_date = [datestr(date,11), datestr(date,5), datestr(date,7)];
 % create empty 'best' vector
 n_BESTS = [];
 % initialize parameter processing count
 m = 0;
+%
+% *** set structure defaults ******************************************** %
+%
+% check for missing key parameters
+loc_flag = false;
+if ~isfield(s_in,'str_ensname'),    loc_flag = true; end
+if ~isfield(s_in,'year'),           loc_flag = true; end
+if (loc_flag)
+    disp([' ** ERROR: Key structure variable(s) not defined.']);
+    disp([' ']);
+    return;
+end
+% set defaults
+if ~isfield(s_in,'str_expdir'),     s_in.str_expdir = 'cgenie_output'; end
+if ~isfield(s_in,'str_resdir'),     s_in.str_resdir = 'results'; end
+if ~isfield(s_in,'str_archext'),    s_in.str_archext = '.tar.gz'; end
+if ~isfield(s_in,'str_tsroot'),     s_in.str_tsroot = 'timeseries'; end
+if ~isfield(s_in,'str_tsext'),      s_in.str_tsext = '.txt'; end
+if ~isfield(s_in,'str_outname'),    s_in.str_outname = s_in.str_ensname; end
+if ~isfield(s_in,'format'),         s_in.format = 'png'; end % saved plot format
+if ~isfield(s_in,'plotts'),         s_in.plotts = true; end % plot time-series?
 %
 % *** initialize -- seed axis propoerties ******************************* %
 %
@@ -158,13 +186,16 @@ splot.zticks = {''};
 splot.xlabel = '';
 splot.ylabel = '';
 splot.zlabel = '';
+% set possible line styles
+splot.lstyle = {'-', '--', ':', '-.'};
+splot.lwidth = [0.5:0.25:1.5];
 %
 % *** initialize -- extract ensemble info and populate axes ************* %
 %
 % NOTE: dimension length is equal to number of variables minus one
 %       (becasue the first is the parameter name)
-if exist(sin.str_ensname,'file')
-    loc_params = fileread(sin.str_ensname);
+if exist(s_in.str_ensname,'file')
+    loc_params = fileread(s_in.str_ensname);
     loc_params = regexp(loc_params, '\n', 'split');
     n_dim      = length(loc_params);
     for n=[1:n_dim]
@@ -191,7 +222,7 @@ if exist(sin.str_ensname,'file')
         end
     end
 else
-    disp([' ** ERROR: Cannot find the ensemble definition file: ' sin.str_ensname]);
+    disp([' ** ERROR: Cannot find the ensemble definition file: ' s_in.str_ensname]);
     disp(['           (It is created by fun_make_ensemble and may be in the directory you created the ensemble in.)']);
     disp([' ']);
     return;
@@ -233,7 +264,7 @@ if (n_par ~= length(data))
     return;
 end
 % set year to extract
-loc_years   = num2cell(repmat(sin.year,1,n_par));
+loc_years   = num2cell(repmat(s_in.year,1,n_par));
 [data.year] = loc_years{:};
 %
 % *** set up results arrays ********************************************* %
@@ -241,6 +272,22 @@ loc_years   = num2cell(repmat(sin.year,1,n_par));
 % create an array of zeros associated with each parameter
 for n=1:n_par
     data(n).array = zeros(zmax,ymax,xmax);
+end
+%
+% *** create figures for time-series ************************************ %
+%
+if (s_in.plotts)
+    for n=1:n_par_ts
+        % record figure ID
+        data(n).h = figure;
+        % set up figure
+        pbaspect([2 1 1]);
+        axis([0.0 ceil(data(n).year) data(n).minmax ]);
+        xlabel('time (yr)');
+        ylabel(data(n).dataunit);
+        title(data(n).title);
+        data(n).legend = {};
+    end
 end
 %
 % *********************************************************************** %
@@ -253,6 +300,7 @@ end
 % NOTE: ensemble member numbers now count up from ONE!
 %       (and are in base16 ...)
 % NOTE: (x,y,z) == (m,n,o)
+xyz = 0;
 % >>>>
 for z=1:zmax
     % >>>>
@@ -260,18 +308,31 @@ for z=1:zmax
         % >>>>
         for x=1:xmax
             %
+            % ensemble member counter
+            xyz = xyz + 1;
+            %
+            % *** initialize ts plotting ******************************** %
+            %
+            if (s_in.plotts)
+                % set unique line style
+                loc_lcolor = [1.0-z/zmax 1.0-y/ymax 1.0-x/xmax];
+                loc_lstyle = splot.lstyle(randi(length(splot.lstyle)));
+                loc_lwidth = splot.lwidth(randi(length(splot.lwidth)));
+                loc_xyzstr = [hex2str(z) hex2str(y) hex2str(x)];
+            end
+            %
             % *** prepare results directory ***************************** %
             %
             % re-create experiment name
-            loc_str_exp = [sin.str_ensname '.' hex2str(z) hex2str(y) hex2str(x)];
+            loc_str_exp = [s_in.str_ensname '.' hex2str(z) hex2str(y) hex2str(x)];
             disp([' >> exp == ' loc_str_exp]);
             % test for occurrence of tar.gz extension
-            if exist([sin.str_expdir '/' loc_str_exp],'dir')
+            if exist([s_in.str_expdir '/' loc_str_exp],'dir')
                 loc_flag_unpack      = false;
                 loc_flag_exptmissing = false;
-            elseif exist([sin.str_expdir '/' [loc_str_exp sin.str_archext]],'file')
+            elseif exist([s_in.str_expdir '/' [loc_str_exp s_in.str_archext]],'file')
                 disp(['    UN-PACKING ...']);
-                untar([sin.str_expdir '/' [loc_str_exp sin.str_archext]],sin.str_expdir);
+                untar([s_in.str_expdir '/' [loc_str_exp s_in.str_archext]],s_in.str_expdir);
                 loc_flag_unpack      = true;
                 loc_flag_exptmissing = false;
             else
@@ -290,11 +351,11 @@ for z=1:zmax
             %       (becasue missing files and time-slices are tested for)
             for n=1:n_par_ts
                 % set filename
-                loc_str_file = [sin.str_tsroot '_' data(n).dataname sin.str_tsext];
+                loc_str_file = [s_in.str_tsroot '_' data(n).dataname s_in.str_tsext];
                 % test for file
-                if exist([sin.str_expdir '/' loc_str_exp '/' sin.str_resdir '/' loc_str_file],'file')
+                if exist([s_in.str_expdir '/' loc_str_exp '/' s_in.str_resdir '/' loc_str_file],'file')
                     % read data
-                    loc_array = load([sin.str_expdir '/' loc_str_exp '/' sin.str_resdir '/' loc_str_file],'ascii');
+                    loc_array = load([s_in.str_expdir '/' loc_str_exp '/' s_in.str_resdir '/' loc_str_file],'ascii');
                     loc_data_i = find(loc_array(:,1) == data(n).year);
                     if ~isempty(loc_data_i)
                         loc_data = loc_array(loc_data_i,data(n).datacol);
@@ -312,7 +373,23 @@ for z=1:zmax
                     end
                 else
                     data(n).array(z,y,x) = NaN;
-                    disp([' ** WARNING: Cannot find file: ' [sin.str_expdir '/' loc_str_exp '/' sin.str_resdir '/' loc_str_file]]);
+                    disp([' ** WARNING: Cannot find file: ' [s_in.str_expdir '/' loc_str_exp '/' s_in.str_resdir '/' loc_str_file]]);
+                end
+                % add ensemble member ts to plot
+                if (~isempty(loc_array) && s_in.plotts)
+                    % switch to respective plot
+                    figure(data(n).h);
+                    hold on;
+                    % add line!
+                    % NOTE: the range of line styles are held in splot.lstyle 
+                    %       the range of line thicknesses are held in splot.lrange
+                    p = plot(loc_array(:,1),loc_array(:,data(n).datacol));
+                    p.Color = loc_lcolor;
+                    p.LineStyle = loc_lstyle;
+                    p.LineWidth = loc_lwidth;
+                    hold off;
+                    % create (z,y,z) ID (/legend label)
+                    data(n).legend(xyz) = {loc_xyzstr};
                 end
             end
             %
@@ -344,7 +421,7 @@ for z=1:zmax
             % remote unpacked dir
             if loc_flag_unpack
                 disp(['    REMOVE DIR']);
-                rmdir([sin.str_expdir '/' loc_str_exp],'s');
+                rmdir([s_in.str_expdir '/' loc_str_exp],'s');
             end
             %
             % *********************************************************** %
@@ -355,6 +432,28 @@ for z=1:zmax
     % <<<<
 end
 % <<<<
+%
+% *** save time-series plots ******************************************** %
+%
+if (s_in.plotts)
+    for n=1:n_par_ts
+        % switch to respective plot
+        figure(data(n).h);
+        % add legend
+        legend(data(n).legend);
+        % construct filename and create plot
+        splot.filename   = [sin.str_outname  '.' data(n).dataname '.' num2str(data(n).datacol) '.ts'];
+        % save!
+        switch sin.format
+            case {'pdf'}
+                exportgraphics(gcf,[splot.filename '.' str_date '.pdf'],'BackgroundColor','none','ContentType','vector');
+            case {'png','jpg','tif'}
+                exportgraphics(gcf,[splot.filename '.' str_date '.' sin.format],'ContentType','image');
+            otherwise
+                % NO SAVED PLOT!
+        end
+    end
+end
 %
 % *********************************************************************** %
 
@@ -374,7 +473,7 @@ for z=1:zmax
             end
         end
         % construct filename and create plot
-        splot.filename   = [sin.str_outname  '.' data(n).dataname '.' num2str(data(n).datacol) '.z_' hex2str(z)];
+        splot.filename   = [s_in.str_outname  '.' data(n).dataname '.' num2str(data(n).datacol) '.z_' hex2str(z)];
         splot.unitslabel = data(n).dataunit;
         splot.title      = data(n).title;
         % extract a usable 2D array
@@ -382,7 +481,7 @@ for z=1:zmax
         if (ymax == 1)
             loc_data = loc_data';
         end
-        plot_2dgridded2(loc_data,data(n).minmax,'',splot);
+        plot_grid_2d(loc_data,data(n).minmax,'',splot);
         % save data
         % NOTE: y-axis is opposite to as displayed in the plot
         %      (counting rows down)
@@ -408,7 +507,7 @@ for n=1:length(n_BESTS)
     %
     % *** print best stats ********************************************** %
     %
-    fid = fopen([sin.str_outname '.' data(n_BEST).dataname '.' hex2str(loc_z) hex2str(loc_y) hex2str(loc_x) '.STATS.txt'], 'wt');
+    fid = fopen([s_in.str_outname '.' data(n_BEST).dataname '.' hex2str(loc_z) hex2str(loc_y) hex2str(loc_x) '.STATS.txt'], 'wt');
     fprintf(fid, '\n');
     fprintf(fid, '=== MSS STATS SUMMARY === \n');
     fprintf(fid, '\n');
@@ -437,17 +536,17 @@ for n=1:length(n_BESTS)
     %
     % NOTE: we already know that the 'best' experiment must exist!
     % re-create experiment name
-    loc_str_exp = [sin.str_ensname '.' hex2str(loc_z) hex2str(loc_y) hex2str(loc_x)];
+    loc_str_exp = [s_in.str_ensname '.' hex2str(loc_z) hex2str(loc_y) hex2str(loc_x)];
     % test for occurrence of tar.gz extension
-    if exist([sin.str_expdir '/' loc_str_exp],'dir')
+    if exist([s_in.str_expdir '/' loc_str_exp],'dir')
         loc_flag_unpack = false;
     else
         disp(['    UN-PACKING ...']);
-        untar([sin.str_expdir '/' [loc_str_exp sin.str_archext]],sin.str_expdir);
+        untar([s_in.str_expdir '/' [loc_str_exp s_in.str_archext]],s_in.str_expdir);
         loc_flag_unpack = true;
     end
     % create output filename
-    loc_str_name = [sin.str_outname '.' data(n_BEST).dataname '.' hex2str(loc_z) hex2str(loc_y) hex2str(loc_x) '.BEST'];
+    loc_str_name = [s_in.str_outname '.' data(n_BEST).dataname '.' hex2str(loc_z) hex2str(loc_y) hex2str(loc_x) '.BEST'];
     %
     % *** analyse ******************************************************* %
     %
@@ -459,7 +558,7 @@ for n=1:length(n_BESTS)
     % remove unpacked dir
     if loc_flag_unpack
         disp(['    REMOVE DIR']);
-         rmdir([sin.str_expdir '/' loc_str_exp],'s');
+         rmdir([s_in.str_expdir '/' loc_str_exp],'s');
     end
     %
     % ******************************************************************* %
