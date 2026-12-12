@@ -383,7 +383,7 @@ for z=1:zmax
                     % add line!
                     % NOTE: the range of line styles are held in splot.lstyle 
                     %       the range of line thicknesses are held in splot.lrange
-                    p = plot(loc_array(:,1),loc_array(:,data(n).datacol));
+                    p = plot(loc_array(:,1),data(n).scale*loc_array(:,data(n).datacol));
                     p.Color = loc_lcolor;
                     p.LineStyle = loc_lstyle;
                     p.LineWidth = loc_lwidth;
