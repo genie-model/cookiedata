@@ -171,6 +171,12 @@ if ~isfield(s_in,'str_tsext'),      s_in.str_tsext = '.txt'; end
 if ~isfield(s_in,'str_outname'),    s_in.str_outname = s_in.str_ensname; end
 if ~isfield(s_in,'format'),         s_in.format = 'png'; end % saved plot format
 if ~isfield(s_in,'plotts'),         s_in.plotts = true; end % plot time-series?
+if ~isfield(s_in,'plotsp'),         s_in.plotsp = false; end % plot spectral power?
+if ~isfield(s_in,'maxx_perkyr'),    s_in.maxx_perkyr = NaN; end
+if ~isfield(s_in,'maxy_power'),     s_in.maxy_power = NaN; end
+if ~isfield(s_in,'mints_kyr'),      s_in.mints_kyr = 0.0; end
+% filter options
+if (~s_in.plotts), s_in.plotps = false; end
 %
 % *** initialize -- seed axis propoerties ******************************* %
 %
@@ -279,12 +285,26 @@ end
 if (s_in.plotts)
     for n=1:n_par_ts
         % record figure ID
-        data(n).h = figure;
+        data(n).hts = figure;
         % set up figure
         pbaspect([2 1 1]);
-        axis([0.0 ceil(data(n).year) data(n).minmax ]);
         xlabel('time (yr)');
         ylabel(data(n).dataunit);
+        title(data(n).title);
+        data(n).legend = {};
+    end
+end
+%
+% *** create figures for spectral power ********************************* %
+%
+if (s_in.plotsp)
+    for n=1:n_par_ts
+        % record figure ID
+        data(n).hsp = figure;
+        % set up figure
+        pbaspect([2 1 1]);
+        xlabel('frequency (kyr-1)');
+        ylabel('spectral power');
         title(data(n).title);
         data(n).legend = {};
     end
@@ -375,7 +395,9 @@ for z=1:zmax
                     data(n).array(z,y,x) = NaN;
                     disp([' ** WARNING: Cannot find file: ' [s_in.str_expdir '/' loc_str_exp '/' s_in.str_resdir '/' loc_str_file]]);
                 end
-                % add ensemble member ts to plot
+                %
+                % *** add ensemble member ts to plot ******************** %
+                %
                 if (~isempty(loc_array) && s_in.plotts)
                     % switch to respective plot
                     figure(data(n).h);
@@ -391,6 +413,46 @@ for z=1:zmax
                     % create (z,y,z) ID (/legend label)
                     data(n).legend(xyz) = {loc_xyzstr};
                 end
+                %
+                % *** add ensemble member sp to plot ******************** %
+                %
+                if (~isempty(loc_array) && s_in.plotsp)
+                    % truncate time-series
+                    i = find(loc_array(:,1)/1000.0 > s_in.mints_kyr);
+                    loc_array = loc_array(i(1):end,:);
+                    % remove mean from data
+                    loc_array(:,data(n).datacol) = loc_array(:,data(n).datacol) - mean(loc_array(:,data(n).datacol));
+                    %
+                    loc_L = length(loc_array(:,1));
+                    loc_p = ceil(log2(loc_L));
+                    loc_nfft = 2^(loc_p+4);
+                    loc_fs = 1.0 / ((loc_array(end,1) - loc_array(1,1))/(loc_L-1)/1000.0);
+                    %
+                    loc_y = fft(loc_array(:,data(n).datacol),loc_nfft);
+                    loc_p2 = abs(loc_y).^2;
+                    %
+                    loc_p1 = loc_p2(1:loc_nfft/2 + 1);
+                    loc_p1(2:end-1) = 2 * loc_p1(2:end-1);
+                    %
+                    loc_f = loc_fs * (0:(loc_nfft/2)) / loc_nfft;
+                    % normalize power
+                    if (~isnan(s_in.maxx_perkyr))
+                        i = find(loc_f < s_in.maxx_perkyr);
+                        loc_p = loc_p1 / mean(loc_p1(1:i(end)));
+                    else
+                        loc_p = loc_p1;
+                    end
+                    % switch to respective plot
+                    figure(data(n).hsp);
+                    hold on;
+                    % add line!
+                    p = plot(loc_f,loc_p);
+                    p.Color     = loc_lcolor;
+                    p.LineStyle = loc_lstyle;
+                    p.LineWidth = loc_lwidth;
+                    hold off;
+                end
+                %
             end
             %
             % *** process 3D netCDF ************************************* %
@@ -439,10 +501,37 @@ if (s_in.plotts)
     for n=1:n_par_ts
         % switch to respective plot
         figure(data(n).h);
+        % set axes
+        axis([0.0 ceil(data(n).year) data(n).minmax]);
         % add legend
         legend(data(n).legend);
         % construct filename and create plot
         splot.filename   = [sin.str_outname  '.' data(n).dataname '.' num2str(data(n).datacol) '.ts'];
+        % save!
+        switch sin.format
+            case {'pdf'}
+                exportgraphics(gcf,[splot.filename '.' str_date '.pdf'],'BackgroundColor','none','ContentType','vector');
+            case {'png','jpg','tif'}
+                exportgraphics(gcf,[splot.filename '.' str_date '.' sin.format],'ContentType','image');
+            otherwise
+                % NO SAVED PLOT!
+        end
+    end
+end
+%
+% *** save spectral power plots ***************************************** %
+%
+if (s_in.plotts)
+    for n=1:n_par_ts
+        % switch to respective plot
+        figure(data(n).hsp);
+        % set axes
+        if (~isnan(s_in.maxx_perkyr)), xlim([0.0 s_in.maxx_perkyr]); end
+        if (~isnan(s_in.maxy_power)),  ylim([0.0 s_in.maxy_power]); end
+        % add legend
+        legend(data(n).legend);
+        % construct filename and create plot
+        splot.filename   = [sin.str_outname  '.' data(n).dataname '.' num2str(data(n).datacol) '.ps'];
         % save!
         switch sin.format
             case {'pdf'}
